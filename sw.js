@@ -1,11 +1,24 @@
 /* 时间胶囊 PWA Service Worker */
-var CACHE = "timediary-v1";
+var CACHE = "timediary-v2";
 var ASSETS = [
   "./index.html",
   "./manifest.json",
+  "./manifest-b.json",
+  "./manifest-c.json",
   "./icon-192.png",
   "./icon-512.png",
-  "./icon-180.png"
+  "./icon-180.png",
+  "./icon-32.png",
+  "./icon-maskable-512.png",
+  "./icon-a-192.png",
+  "./icon-a-180.png",
+  "./icon-a-32.png",
+  "./icon-b-192.png",
+  "./icon-b-180.png",
+  "./icon-b-32.png",
+  "./icon-c-192.png",
+  "./icon-c-180.png",
+  "./icon-c-32.png"
 ];
 
 self.addEventListener("install", function (e) {
