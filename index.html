@@ -116,6 +116,9 @@
   .bulkbar .cancel{background:var(--bg2);color:var(--ink2)}
   .bulkbar .btip{display:flex;justify-content:space-between;align-items:center;gap:8px;
     font-size:11.5px;color:var(--muted)}
+  .bulkbar .bact{display:flex;align-items:center;gap:6px}
+  .bulkbar .bact button{background:var(--bg2);color:var(--ink2);padding:6px 11px;font-size:12px;border-radius:9px}
+  .bulkbar .bact #bulkHint{margin-left:auto;font-size:11px;color:var(--muted)}
   .bulk-list{display:flex;flex-direction:column;gap:6px;overflow-y:auto;max-height:31vh;padding-bottom:2px}
   .brow{display:flex;align-items:center;gap:8px;background:var(--bg2);border:1px solid var(--line);
     border-radius:12px;padding:8px 10px;font-size:13.5px;color:var(--ink);flex:none}
@@ -420,7 +423,7 @@
       <div class="group-title">关于</div>
       <div class="card" style="cursor:default">
         <div class="set-row" id="installRow"><span>安装到手机桌面</span><span class="r" id="installState">›</span></div>
-        <div class="set-row" style="cursor:default">版本<span class="r">v0.9 Demo</span></div>
+        <div class="set-row" style="cursor:default">版本<span class="r">v0.10 Demo</span></div>
         <div class="set-row" style="cursor:default">存储<span class="r" id="storageInfo">—</span></div>
       </div>
       <p style="text-align:center;color:var(--muted);font-size:12px;margin-top:22px;line-height:1.7">
@@ -437,7 +440,12 @@
       <button class="cancel" id="bulkCancel">取消</button>
       <button class="go" id="bulkGo" disabled>批量定时</button>
     </div>
-    <div class="btip"><span id="bulkHint">按住 ≡ 拖动调整解锁顺序</span><span id="bulkSum"></span></div>
+    <div class="bact">
+      <button type="button" id="bulkAll">全选</button>
+      <button type="button" id="bulkInv">反选</button>
+      <span id="bulkHint">按住 ≡ 拖动调整解锁顺序</span>
+    </div>
+    <div class="btip"><span>点击卡片勾选</span><span id="bulkSum"></span></div>
     <div class="bulk-list" id="bulkList"></div>
   </div>
 
@@ -931,6 +939,28 @@
     if(!was){ if(state.selOrder.indexOf(id)<0) state.selOrder.push(id); }
     else { state.selOrder=state.selOrder.filter(function(x){ return x!==id; }); }
     renderList(); updateBulk();
+  }
+  function allPlainIds(){
+    return load().filter(function(e){ return stateOf(e)==="plain"; })
+                 .sort(function(a,b){ return b.createdAt-a.createdAt; })
+                 .map(function(e){ return e.id; });
+  }
+  function selectAllPlain(){
+    var ids=allPlainIds();
+    if(!ids.length){ toast("没有可批量选择的未定时日记"); return; }
+    state.selected={}; state.selOrder=[];
+    ids.forEach(function(id){ state.selected[id]=true; state.selOrder.push(id); });
+    renderList(); updateBulk();
+    toast("已全选 "+ids.length+" 篇");
+  }
+  function invertSelectPlain(){
+    var ids=allPlainIds();
+    if(!ids.length){ toast("没有可批量选择的未定时日记"); return; }
+    var cur={}; state.selOrder.forEach(function(id){ cur[id]=true; });
+    state.selected={}; state.selOrder=[];
+    ids.forEach(function(id){ if(!cur[id]){ state.selected[id]=true; state.selOrder.push(id); } });
+    renderList(); updateBulk();
+    toast("已反选，当前选中 "+state.selOrder.length+" 篇");
   }
   function pad2(n){ return n<10?"0"+n:""+n; }
   function dateVal(d){ return d.getFullYear()+"-"+pad2(d.getMonth()+1)+"-"+pad2(d.getDate()); }
@@ -1503,6 +1533,8 @@
   $("#vaultClose").addEventListener("click",closeSheet);
   $("#bulkCancel").addEventListener("click",function(){ setSelMode(false); });
   $("#bulkGo").addEventListener("click",openBatch);
+  $("#bulkAll").addEventListener("click",selectAllPlain);
+  $("#bulkInv").addEventListener("click",invertSelectPlain);
   /* 已选栏拖动排序 */
   $("#bulkList").addEventListener("pointerdown",function(ev){
     var g=ev.target.closest?ev.target.closest(".grip"):null; if(!g) return;
