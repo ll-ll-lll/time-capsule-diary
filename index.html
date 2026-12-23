@@ -419,7 +419,8 @@
       </div>
       <div class="group-title">关于</div>
       <div class="card" style="cursor:default">
-        <div class="set-row" style="cursor:default">版本<span class="r">v0.8 Demo</span></div>
+        <div class="set-row" id="installRow"><span>安装到手机桌面</span><span class="r" id="installState">›</span></div>
+        <div class="set-row" style="cursor:default">版本<span class="r">v0.9 Demo</span></div>
         <div class="set-row" style="cursor:default">存储<span class="r" id="storageInfo">—</span></div>
       </div>
       <p style="text-align:center;color:var(--muted);font-size:12px;margin-top:22px;line-height:1.7">
@@ -523,6 +524,15 @@
   var SUB_KEY="timediary.subtitle", ICON_KEY="timediary.icon";
   var DAY=86400000;
   var state={filter:"all", current:null, view:"list", theme:"light", palette:"warm", selMode:false, selected:{}, selOrder:[], writePhotos:[]};
+  var deferredPrompt=null;
+  window.addEventListener("beforeinstallprompt",function(e){
+    e.preventDefault(); deferredPrompt=e;
+    try{ renderSettings(); }catch(_){}
+  });
+  window.addEventListener("appinstalled",function(){
+    deferredPrompt=null;
+    try{ renderSettings(); toast("已安装到桌面"); }catch(_){}
+  });
 
   /* ---------- 配色方案 ---------- */
   var PALETTES=[
@@ -1396,6 +1406,11 @@
       });
       var inm=$("#iconName"); if(inm) inm.textContent=iconById(curIcon).name;
     }
+    var ins=$("#installState");
+    if(ins){
+      var stand=window.matchMedia("(display-mode: standalone)").matches||navigator.standalone;
+      ins.textContent=stand?"已安装":(deferredPrompt?"可安装 ›":"›");
+    }
   }
   function exportData(){
     var data={app:"timediary", version:1, exportedAt:new Date().toISOString(), entries:load()};
@@ -1432,6 +1447,21 @@
   });
   $("#hSub").addEventListener("click",function(){ if(state.view==="list") editSubtitle(); });
   $("#subRow").addEventListener("click",editSubtitle);
+  $("#installRow").addEventListener("click",function(){
+    var stand=window.matchMedia("(display-mode: standalone)").matches||navigator.standalone;
+    if(stand){ toast("已经安装到桌面了"); return; }
+    if(deferredPrompt){
+      var p=deferredPrompt; deferredPrompt=null;
+      try{ p.prompt(); }catch(e){}
+      if(p.userChoice&&p.userChoice.then){
+        p.userChoice.then(function(c){ if(c&&c.outcome==="accepted") toast("正在安装…"); renderSettings(); })
+          .catch(function(){ renderSettings(); });
+      }else{ renderSettings(); }
+      return;
+    }
+    if(/iPhone|iPad|iPod/i.test(navigator.userAgent)) toast("Safari：点底部「分享」→「添加到主屏幕」");
+    else toast("Chrome：菜单 →「安装应用」，别选「添加到主屏幕」");
+  });
   $("#backBtn").addEventListener("click",function(){
     if(state.view==="write"){ persistDraft(); }
     showView("list"); renderList();
