@@ -216,6 +216,17 @@
     flex-direction:column;align-items:center;gap:3px;cursor:pointer;padding:4px 26px}
   .tabbar button .ic{font-size:20px;line-height:1}
   .tabbar button.active{color:var(--accent)}
+  /* 新版本提示 */
+  .upd{position:fixed;left:50%;transform:translateX(-50%) translateY(18px);bottom:calc(76px + env(safe-area-inset-bottom));
+    display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 12px 11px 15px;
+    border-radius:14px;width:calc(100% - 28px);max-width:452px;
+    background:color-mix(in srgb,var(--ink) 92%,transparent);color:var(--card);font-size:13px;
+    box-shadow:0 12px 28px rgba(0,0,0,.24);z-index:40;opacity:0;pointer-events:none;
+    transition:opacity .22s ease,transform .22s ease;white-space:nowrap}
+  .upd.show{opacity:1;transform:translateX(-50%) translateY(0);pointer-events:auto}
+  .upd button{border:none;border-radius:999px;padding:7px 13px;font-size:12.5px;font-weight:650;
+    cursor:pointer;background:var(--card);color:var(--ink);font-family:inherit}
+  .upd button:disabled{opacity:.6}
   /* write view */
   .field{background:var(--card);border-radius:var(--radius);padding:14px 16px;margin-bottom:12px;
     box-shadow:var(--shadow)}
@@ -405,7 +416,7 @@
       </div>
       <div class="group-title">关于</div>
       <div class="card" style="cursor:default">
-        <div class="set-row" style="cursor:default">版本<span class="r">v0.5 Demo</span></div>
+        <div class="set-row" style="cursor:default">版本<span class="r">v0.6 Demo</span></div>
         <div class="set-row" style="cursor:default">存储<span class="r" id="storageInfo">—</span></div>
       </div>
       <p style="text-align:center;color:var(--muted);font-size:12px;margin-top:22px;line-height:1.7">
@@ -425,6 +436,8 @@
     <div class="btip"><span id="bulkHint">按住 ≡ 拖动调整解锁顺序</span><span id="bulkSum"></span></div>
     <div class="bulk-list" id="bulkList"></div>
   </div>
+
+  <div class="upd" id="updBar"><span>发现新版本</span><button id="updGo">点此刷新</button></div>
 
   <nav class="tabbar" id="tabbar">
     <button class="active" data-go="list"><span class="ic">🕰️</span>胶囊</button>
@@ -1581,8 +1594,35 @@
   window.__TD__={load:load, save:save, state:state, openWrite:openWrite, showView:showView, renderList:renderList};
 })();
 if("serviceWorker" in navigator && (location.protocol==="https:" || location.hostname==="localhost" || location.hostname==="127.0.0.1")){
+  var hadController=!!navigator.serviceWorker.controller, updShown=false, swReg=null;
+  function showUpd(){
+    if(updShown||!hadController) return;
+    updShown=true;
+    var bar=document.getElementById("updBar");
+    if(bar) bar.classList.add("show");
+    var fab=document.getElementById("fab");
+    if(fab) fab.style.display="none";
+  }
   window.addEventListener("load",function(){
-    navigator.serviceWorker.register("sw.js").catch(function(){});
+    navigator.serviceWorker.addEventListener("controllerchange",function(){ showUpd(); });
+    navigator.serviceWorker.register("sw.js").then(function(reg){
+      swReg=reg;
+      if(reg.waiting) showUpd();
+      reg.addEventListener("updatefound",function(){
+        var nw=reg.installing; if(!nw) return;
+        nw.addEventListener("statechange",function(){ if(nw.state==="installed") showUpd(); });
+      });
+      document.addEventListener("visibilitychange",function(){
+        if(document.visibilityState==="visible") reg.update().catch(function(){});
+      });
+      setInterval(function(){ reg.update().catch(function(){}); },30*60*1000);
+    }).catch(function(){});
+  });
+  var updBtn=document.getElementById("updGo");
+  if(updBtn) updBtn.addEventListener("click",function(){
+    updBtn.disabled=true; updBtn.textContent="更新中…";
+    if(swReg&&swReg.waiting){ swReg.waiting.postMessage({type:"SKIP_WAITING"}); }
+    setTimeout(function(){ location.reload(); },500);
   });
 }
 </script>
