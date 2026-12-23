@@ -154,7 +154,8 @@
   .vaultbtn:active{background:var(--bg2)}
   .vaultbtn .n{color:var(--seal);font-weight:700}
   /* 封存仓列表 */
-  .vlist{max-height:54vh;overflow:auto;margin:4px 0 10px}
+  .vlist{max-height:54vh;overflow:auto;-webkit-overflow-scrolling:touch;
+    overscroll-behavior:contain;margin:4px 0 10px}
   .vrow{display:flex;align-items:center;gap:12px;padding:12px 2px;border-bottom:1px solid var(--line)}
   .vrow:last-child{border-bottom:none}
   .vrow .lk{width:34px;height:34px;border-radius:50%;background:var(--bg2);display:grid;place-items:center;font-size:15px;flex:none}
@@ -273,7 +274,9 @@
   .sheet-mask.show{opacity:1;pointer-events:auto}
   .sheet{position:fixed;left:50%;transform:translate(-50%,110%);bottom:0;width:100%;max-width:480px;
     background:var(--card);border-radius:26px 26px 0 0;padding:10px 18px calc(20px + env(safe-area-inset-bottom));
-    z-index:41;transition:transform .3s cubic-bezier(.2,.8,.2,1);box-shadow:0 -10px 40px rgba(0,0,0,.2)}
+    z-index:41;transition:transform .3s cubic-bezier(.2,.8,.2,1);box-shadow:0 -10px 40px rgba(0,0,0,.2);
+    max-height:calc(100dvh - 32px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+  body.lock{position:fixed;left:0;right:0;width:100%;overflow:hidden}
   .sheet.show{transform:translate(-50%,0)}
   .grab{width:40px;height:4px;border-radius:2px;background:var(--line);margin:6px auto 14px}
   .sheet h3{margin:0 0 4px;font-size:17px}
@@ -416,7 +419,7 @@
       </div>
       <div class="group-title">关于</div>
       <div class="card" style="cursor:default">
-        <div class="set-row" style="cursor:default">版本<span class="r">v0.7 Demo</span></div>
+        <div class="set-row" style="cursor:default">版本<span class="r">v0.8 Demo</span></div>
         <div class="set-row" style="cursor:default">存储<span class="r" id="storageInfo">—</span></div>
       </div>
       <p style="text-align:center;color:var(--muted);font-size:12px;margin-top:22px;line-height:1.7">
@@ -956,6 +959,7 @@
       s.classList.toggle("sel", s.getAttribute("data-iv")===String($("#bInterval").value));
     });
     renderBatchPreview();
+    lockScroll(true);
     $("#mask").classList.add("show"); $("#batchSheet").classList.add("show");
   }
   function confirmBatch(){
@@ -1011,6 +1015,7 @@
         host.appendChild(row);
       });
     }
+    lockScroll(true);
     $("#mask").classList.add("show"); $("#vaultSheet").classList.add("show");
   }
 
@@ -1203,9 +1208,25 @@
   function openSheet(){
     pendingSealDays=null; $("#customDays").value="";
     document.querySelectorAll("#optGrid .opt").forEach(function(o){o.classList.remove("sel");});
+    lockScroll(true);
     $("#mask").classList.add("show"); $("#sealSheet").classList.add("show");
   }
-  function closeSheet(){ $("#mask").classList.remove("show"); $("#sealSheet").classList.remove("show"); $("#batchSheet").classList.remove("show"); $("#vaultSheet").classList.remove("show"); }
+  var _lockY=0;
+  function lockScroll(on){
+    var has=document.body.classList.contains("lock");
+    if(on){
+      if(has) return;
+      _lockY=window.scrollY||document.documentElement.scrollTop||document.body.scrollTop||0;
+      document.body.style.top=(-_lockY)+"px";
+      document.body.classList.add("lock");
+    }else{
+      if(!has) return;
+      document.body.classList.remove("lock"); document.body.style.top="";
+      window.scrollTo(0,_lockY);
+      document.documentElement.scrollTop=_lockY; document.body.scrollTop=_lockY;
+    }
+  }
+  function closeSheet(){ lockScroll(false); $("#mask").classList.remove("show"); $("#sealSheet").classList.remove("show"); $("#batchSheet").classList.remove("show"); $("#vaultSheet").classList.remove("show"); }
   function chosenDays(){
     if(pendingSealDays) return pendingSealDays;
     var v=parseInt($("#customDays").value,10);
