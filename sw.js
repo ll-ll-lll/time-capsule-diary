@@ -1,5 +1,5 @@
 /* 时间胶囊 PWA Service Worker */
-var CACHE = "timediary-v5";
+var CACHE = "timediary-v6";
 var ASSETS = [
   "./index.html",
   "./manifest.json",
