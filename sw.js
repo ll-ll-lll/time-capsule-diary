@@ -1,5 +1,5 @@
 /* 时间胶囊 PWA Service Worker */
-var CACHE = "timediary-v2";
+var CACHE = "timediary-v3";
 var ASSETS = [
   "./index.html",
   "./manifest.json",
@@ -36,6 +36,10 @@ self.addEventListener("activate", function (e) {
         .map(function (k) { return caches.delete(k); }));
     }).then(function () { return self.clients.claim(); })
   );
+});
+
+self.addEventListener("message", function (e) {
+  if (e.data && e.data.type === "SKIP_WAITING") self.skipWaiting();
 });
 
 self.addEventListener("fetch", function (e) {
