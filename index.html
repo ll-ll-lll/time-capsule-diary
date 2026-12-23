@@ -416,7 +416,7 @@
       </div>
       <div class="group-title">关于</div>
       <div class="card" style="cursor:default">
-        <div class="set-row" style="cursor:default">版本<span class="r">v0.6 Demo</span></div>
+        <div class="set-row" style="cursor:default">版本<span class="r">v0.7 Demo</span></div>
         <div class="set-row" style="cursor:default">存储<span class="r" id="storageInfo">—</span></div>
       </div>
       <p style="text-align:center;color:var(--muted);font-size:12px;margin-top:22px;line-height:1.7">
@@ -540,18 +540,69 @@
       dark:{bg:"#161011",bg2:"#1d1517",card:"#241a1c",ink:"#f3e6e5",ink2:"#c3aeae",muted:"#857174",line:"#2f2325",seal:"#9a8083",ok:"#b09a76",accent:"#d4818d"}}
   ];
 
-  /* ---------- storage ---------- */
+  /* ---------- storage：IndexedDB 大容量 + localStorage 兜底 ---------- */
+  var DB_NAME="timediary-db", DB_VER=1, STORE_ENTRIES="entries", STORE_META="meta";
+  var db=null, mem=null, DB_OK=false, draftCache=null;
+
+  function idbOpen(){
+    return new Promise(function(res,rej){
+      if(db){ res(db); return; }
+      if(!window.indexedDB){ rej(new Error("no indexedDB")); return; }
+      var r=indexedDB.open(DB_NAME,DB_VER);
+      r.onupgradeneeded=function(){
+        var d=r.result;
+        if(!d.objectStoreNames.contains(STORE_ENTRIES)) d.createObjectStore(STORE_ENTRIES,{keyPath:"id"});
+        if(!d.objectStoreNames.contains(STORE_META)) d.createObjectStore(STORE_META,{keyPath:"k"});
+      };
+      r.onsuccess=function(){ db=r.result; res(db); };
+      r.onerror=function(){ rej(r.error||new Error("idb open error")); };
+    });
+  }
+  function idbReq(mode,store,run){
+    return idbOpen().then(function(d){
+      return new Promise(function(res,rej){
+        var t=d.transaction(store,mode), s=t.objectStore(store), req=null;
+        try{ req=run(s); }catch(e){ rej(e); return; }
+        t.oncomplete=function(){ res(req?req.result:undefined); };
+        t.onerror=function(){ rej(t.error); };
+        t.onabort=function(){ rej(t.error||new Error("idb abort")); };
+      });
+    });
+  }
+  function idbAll(){ return idbReq("readonly",STORE_ENTRIES,function(s){ return s.getAll(); }); }
+  function idbReplaceAll(list){
+    return idbReq("readwrite",STORE_ENTRIES,function(s){
+      s.clear();
+      list.forEach(function(e){ s.put(e); });
+      return null;
+    });
+  }
+  function idbGetMeta(k){ return idbReq("readonly",STORE_META,function(s){ return s.get(k); }); }
+  function idbSetMeta(k,v){ return idbReq("readwrite",STORE_META,function(s){ s.put({k:k,v:v}); return null; }); }
+  function idbDelMeta(k){ return idbReq("readwrite",STORE_META,function(s){ s.delete(k); return null; }); }
+
+  function cloneEntry(e){
+    var c={};
+    for(var k in e){ if(k!=="photos") c[k]=e[k]; }
+    if(e.photos) c.photos=e.photos.map(function(p){ return {id:p.id,src:p.src,w:p.w,h:p.h}; });
+    return c;
+  }
   function load(){
+    if(mem) return mem.map(cloneEntry);
     try{ var a=JSON.parse(localStorage.getItem(KEY)); return Array.isArray(a)?a:[]; }catch(e){ return []; }
   }
   function save(list){
+    mem=list.map(cloneEntry);
+    if(DB_OK){
+      idbReplaceAll(mem).catch(function(){ toast("保存失败：浏览器存储空间不足"); });
+      return;
+    }
     try{ localStorage.setItem(KEY, JSON.stringify(list)); }
     catch(e){ toast("本机存储空间不足：照片太多或太大，先删掉几张再试"); throw e; }
   }
   function uid(){ return "e"+Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
 
-  function seedIfEmpty(){
-    if(localStorage.getItem(KEY)!==null) return;
+  function makeDemo(){
     var now=Date.now();
     var demo=[
       {id:uid(), title:"给三年后的自己", body:"如果你正在读这段话，说明三年过去了。\n\n不知道那时候的你，\n还会不会像现在这样，\n在深夜写一些没人看的句子。\n\n希望你还保留着这份笨拙的认真。", createdAt:now-2*DAY, sealedAt:now-2*DAY, unlockAt:now+3*DAY+5*3600000, status:"sealed"},
@@ -565,7 +616,45 @@
       {id:uid(), title:"写给三十岁的清单", body:"希望能做到：\n· 有一间属于自己的房子\n· 存够一次说走就走的钱\n· 和喜欢的人还在一起\n· 依然愿意认真生活", createdAt:now-12*DAY, status:"plain"},
       {id:uid(), title:"今天没做成的事", body:"本来打算早起跑步，结果睡过头了。\n\n没关系，明天再来。\n\n不要因为一次没做到，\n就否定整个自己。", createdAt:now-15*DAY, status:"plain"}
     ];
-    save(demo);
+    return demo;
+  }
+  function seedLocalIfEmpty(){
+    if(localStorage.getItem(KEY)!==null) return;
+    save(makeDemo());
+  }
+
+  function initStore(){
+    var legacy=null;
+    try{ legacy=JSON.parse(localStorage.getItem(KEY)); }catch(e){}
+    if(!window.indexedDB){ DB_OK=false; seedLocalIfEmpty(); return Promise.resolve(); }
+    return idbAll().then(function(list){
+      if(list && list.length){
+        mem=list; DB_OK=true;
+        return null;
+      }
+      if(Array.isArray(legacy) && legacy.length){
+        mem=legacy.map(cloneEntry); DB_OK=true;
+        return idbReplaceAll(mem).then(function(){
+          try{ localStorage.removeItem(KEY); }catch(e){}
+          toast("存储已升级：容量更大，照片可以多存了");
+        });
+      }
+      mem=makeDemo(); DB_OK=true;
+      return idbReplaceAll(mem);
+    }).catch(function(){
+      DB_OK=false; mem=null;
+      seedLocalIfEmpty();
+      return null;
+    }).then(function(){
+      if(!DB_OK) return null;
+      return idbGetMeta("draft").catch(function(){ return null; }).then(function(d){
+        if(d && d.v && d.v.title!=null){ draftCache=d.v; return; }
+        try{
+          var lgd=JSON.parse(localStorage.getItem(DRAFT_KEY)||"null");
+          if(lgd){ draftCache=lgd; idbSetMeta("draft",lgd).catch(function(){}); }
+        }catch(e){}
+      });
+    });
   }
 
   /* ---------- helpers ---------- */
@@ -1016,8 +1105,13 @@
   }
 
   /* ---------- write ---------- */
+  function loadDraft(){
+    if(!draftCache) return null;
+    var d=draftCache;
+    return {title:d.title||"", body:d.body||"", photos:(d.photos||[]).map(function(p){ return {id:p.id,src:p.src,w:p.w,h:p.h}; })};
+  }
   function openWrite(){
-    var d=JSON.parse(localStorage.getItem(DRAFT_KEY)||"null");
+    var d=loadDraft();
     $("#wTitle").value=d?d.title||"":"";
     $("#wBody").value=d?d.body||"":"";
     state.writePhotos=(d&&Array.isArray(d.photos))?d.photos:[];
@@ -1028,9 +1122,15 @@
   }
   function updateCount(){ $("#wCount").textContent=wordCount($("#wBody").value)+" 字"; }
   function persistDraft(){
-    try{ localStorage.setItem(DRAFT_KEY, JSON.stringify({title:$("#wTitle").value, body:$("#wBody").value, photos:state.writePhotos})); }catch(e){}
+    draftCache={title:$("#wTitle").value, body:$("#wBody").value, photos:state.writePhotos.map(function(p){ return {id:p.id,src:p.src,w:p.w,h:p.h}; })};
+    if(DB_OK){ idbSetMeta("draft",draftCache).catch(function(){}); }
+    else{ try{ localStorage.setItem(DRAFT_KEY,JSON.stringify(draftCache)); }catch(e){} }
   }
-  function clearDraft(){ localStorage.removeItem(DRAFT_KEY); }
+  function clearDraft(){
+    draftCache=null;
+    if(DB_OK){ idbDelMeta("draft").catch(function(){}); }
+    localStorage.removeItem(DRAFT_KEY);
+  }
 
   /* ---------- 照片 ---------- */
   var MAX_PHOTOS=9;
@@ -1234,7 +1334,7 @@
 
   /* ---------- settings ---------- */
   function renderSettings(){
-    try{ $("#storageInfo").textContent=(JSON.stringify(load()).length/1024).toFixed(1)+" KB"; }catch(e){}
+    try{ $("#storageInfo").textContent=(JSON.stringify(load()).length/1024).toFixed(1)+" KB · "+(DB_OK?"IndexedDB":"本地存储"); }catch(e){}
     var sw=$("#darkSwitch"); if(state.theme==="dark") sw.classList.add("on"); else sw.classList.remove("on");
     var p=paletteById(state.palette);
     var pn=$("#palName"); if(pn) pn.textContent=p.name;
@@ -1456,21 +1556,22 @@
     state.palette=localStorage.getItem(PALETTE_KEY)||"warm";
     applyTheme(localStorage.getItem(THEME_KEY)|| (window.matchMedia&&window.matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light"));
     applyIcon(localStorage.getItem(ICON_KEY)||"a");
-    seedIfEmpty();
-    checkClockRollback();
-    renderList(); showView("list");
-    setInterval(function(){
-      if(state.view==="list") renderList();
-      else if(state.view==="detail") tick();
-    },1000*20);
-    // demo 环境显示更频繁
-    setInterval(function(){
-      if(state.view==="list"){
-        document.querySelectorAll(".lockrow span").forEach(function(){});
-        renderList();
-      }
-    },1000*30);
-    applyDemoParams();
+    initStore().then(function(){
+      checkClockRollback();
+      renderList(); showView("list");
+      setInterval(function(){
+        if(state.view==="list") renderList();
+        else if(state.view==="detail") tick();
+      },1000*20);
+      // demo 环境显示更频繁
+      setInterval(function(){
+        if(state.view==="list"){
+          document.querySelectorAll(".lockrow span").forEach(function(){});
+          renderList();
+        }
+      },1000*30);
+      applyDemoParams();
+    });
   }
 
   /* 仅用于预览/截图：?view=list|write|settings|detail&state=sealed|due|plain&sheet=1&theme=dark */
