@@ -8,9 +8,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="时间胶囊">
 <meta name="theme-color" content="#f6f1e7">
-<link rel="manifest" href="manifest.json">
-<link rel="apple-touch-icon" href="icon-180.png">
-<link rel="icon" type="image/png" sizes="32x32" href="icon-32.png">
+<link rel="manifest" id="manifestLink" href="manifest.json">
+<link rel="apple-touch-icon" id="touchIcon" href="icon-a-180.png">
+<link rel="icon" id="favicon" type="image/png" sizes="32x32" href="icon-a-32.png">
 <title>时间胶囊 · 写给未来的自己</title>
 <style>
   :root{
@@ -41,9 +41,10 @@
     border-bottom:1px solid transparent; transition:border-color .2s}
   .topbar.scrolled{border-bottom:1px solid var(--line)}
   .brand{display:flex;align-items:center;gap:12px;flex:1;min-width:0}
-  .logo{width:40px;height:40px;border-radius:13px;display:grid;place-items:center;color:#fff;
-    font-weight:700;font-size:15px;letter-spacing:1px;
-    background:linear-gradient(150deg,var(--accent),color-mix(in srgb,var(--accent) 82%,#000));box-shadow:var(--shadow);flex:none}
+  .logo{width:40px;height:40px;border-radius:13px;display:block;object-fit:cover;flex:none;
+    box-shadow:var(--shadow);background:var(--accent)}
+  .brand p.editable{cursor:pointer;transition:color .15s;border-bottom:1px dashed transparent}
+  .brand p.editable:hover,.brand p.editable:active{color:var(--accent);border-bottom-color:var(--accent)}
   .brand h1{margin:0;font-size:18px;font-weight:700;letter-spacing:.5px}
   .brand p{margin:0;font-size:11px;color:var(--muted);letter-spacing:.5px}
   .icon-btn{width:38px;height:38px;border:none;background:var(--bg2);color:var(--ink2);
@@ -162,6 +163,13 @@
   .vrow .vs{font-size:12px;color:var(--muted);margin-top:3px}
   .vrow .vn{flex:none;font-size:11px;color:var(--seal);background:var(--seal-soft);padding:3px 8px;border-radius:999px}
   .vempty{text-align:center;color:var(--muted);font-size:13px;padding:28px 0}
+  .vrow{cursor:pointer;border-radius:10px;padding-left:6px;padding-right:6px}
+  .vrow:active{background:var(--bg2)}
+  .vrow .vdel{flex:none;border:none;background:none;font-size:12px;color:var(--muted);cursor:pointer;
+    padding:5px 8px;border-radius:8px;font-family:inherit}
+  .vrow .vdel:active{background:var(--bg2);color:#c0392b}
+  .sw .dot img{width:100%;height:100%;object-fit:cover;border-radius:13px;display:block}
+  .ihint{font-size:11.5px;color:var(--muted);line-height:1.6;margin-top:6px}
   /* 首次解锁小动画 */
   .unlockfx{position:fixed;inset:0;z-index:80;pointer-events:none;display:none;place-items:center;overflow:hidden}
   .unlockfx.on{display:grid}
@@ -320,10 +328,10 @@
   <header class="topbar" id="topbar">
     <button class="icon-btn backbtn" id="backBtn">‹</button>
     <div class="brand">
-      <div class="logo">封</div>
+      <img class="logo" id="logoImg" src="icon-a-192.png" alt="时间胶囊">
       <div>
         <h1 id="hTitle">时间胶囊</h1>
-        <p id="hSub">写给未来的自己</p>
+        <p id="hSub" class="editable" title="点按修改这句话">写给未来的自己</p>
       </div>
     </div>
     <button class="icon-btn" id="themeBtn" title="切换主题">◐</button>
@@ -388,10 +396,16 @@
           <span class="r"><input type="color" class="color-pick" id="accentPick" value="#c2603f"><button class="minibtn" id="accentReset">默认</button></span>
         </div>
         <div class="set-row">深色模式<span class="r"><div class="switch" id="darkSwitch"><i></i></div></span></div>
+        <div class="set-row" id="subRow"><span>首页副标题</span><span class="r" id="subVal">写给未来的自己</span></div>
+        <div class="set-row" style="display:block;cursor:default">
+          <div class="set-line"><span>应用图标</span><span class="r" id="iconName">信笺</span></div>
+          <div class="swatches" id="iconSw"></div>
+          <div class="ihint">首页图标立即生效；主屏图标需删除后重新「添加到主屏幕」</div>
+        </div>
       </div>
       <div class="group-title">关于</div>
       <div class="card" style="cursor:default">
-        <div class="set-row" style="cursor:default">版本<span class="r">v0.4 Demo</span></div>
+        <div class="set-row" style="cursor:default">版本<span class="r">v0.5 Demo</span></div>
         <div class="set-row" style="cursor:default">存储<span class="r" id="storageInfo">—</span></div>
       </div>
       <p style="text-align:center;color:var(--muted);font-size:12px;margin-top:22px;line-height:1.7">
@@ -490,6 +504,7 @@
   "use strict";
   var KEY="timediary.entries.v1", DRAFT_KEY="timediary.draft.v1", THEME_KEY="timediary.theme", LAST_KEY="timediary.lastseen";
   var PALETTE_KEY="timediary.palette", ACCENT_KEY="timediary.accent";
+  var SUB_KEY="timediary.subtitle", ICON_KEY="timediary.icon";
   var DAY=86400000;
   var state={filter:"all", current:null, view:"list", theme:"light", palette:"warm", selMode:false, selected:{}, selOrder:[], writePhotos:[]};
 
@@ -572,6 +587,47 @@
   function toast(msg){
     var t=$("#toast"); t.textContent=msg; t.classList.add("show");
     clearTimeout(toast._t); toast._t=setTimeout(function(){t.classList.remove("show");},1900);
+  }
+
+  /* ---------- 副标题 / 应用图标 ---------- */
+  var ICONS=[
+    {id:"a", name:"信笺", prefix:"icon-a"},
+    {id:"b", name:"沙漏", prefix:"icon-b"},
+    {id:"c", name:"月信", prefix:"icon-c"}
+  ];
+  function iconById(id){
+    for(var i=0;i<ICONS.length;i++){ if(ICONS[i].id===id) return ICONS[i]; }
+    return ICONS[0];
+  }
+  function getSub(){
+    var v=localStorage.getItem(SUB_KEY);
+    return (v==null||v==="")?"写给未来的自己":v;
+  }
+  function setSub(v){
+    v=String(v||"").trim();
+    if(v) localStorage.setItem(SUB_KEY,v); else localStorage.removeItem(SUB_KEY);
+    var s=$("#hSub"); if(s) s.textContent=getSub();
+    var sv=$("#subVal"); if(sv) sv.textContent=getSub();
+  }
+  function editSubtitle(){
+    var v=prompt("修改首页这句话（留空恢复默认）", getSub());
+    if(v===null) return;
+    setSub(v); toast("已更新");
+  }
+  function applyIcon(id){
+    var ic=iconById(id);
+    localStorage.setItem(ICON_KEY,ic.id);
+    var img=$("#logoImg"); if(img) img.src=ic.prefix+"-192.png";
+    var ti=$("#touchIcon"); if(ti) ti.href=ic.prefix+"-180.png";
+    var fi=$("#favicon"); if(fi) fi.href=ic.prefix+"-32.png";
+    var ml=$("#manifestLink"); if(ml) ml.href=(ic.id==="a"?"manifest.json":("manifest-"+ic.id+".json"));
+    var nm=$("#iconName"); if(nm) nm.textContent=ic.name;
+    var host=$("#iconSw");
+    if(host){
+      Array.prototype.forEach.call(host.querySelectorAll(".sw"),function(b){
+        b.classList.toggle("on", b.getAttribute("data-i")===ic.id);
+      });
+    }
   }
 
   /* ---------- theme ---------- */
@@ -839,7 +895,17 @@
         row.innerHTML='<div class="lk">🔒</div>'+
           '<div class="vi"><div class="vt">封存中的胶囊 · 第 '+(i+1)+' 封</div>'+
           '<div class="vs">'+fmtRemain(remainMs(e))+' · '+fmtDate(e.unlockAt)+' 解锁</div></div>'+
-          (e.batchId?'<span class="vn">队列 '+e.seq+'/'+e.total+'</span>':'');
+          (e.batchId?'<span class="vn">队列 '+e.seq+'/'+e.total+'</span>':'')+
+          '<button class="vdel" type="button" aria-label="删除这封">删除</button>';
+        row.addEventListener("click",function(){ closeSheet(); openEntry(e.id); });
+        var db=row.querySelector(".vdel");
+        db.addEventListener("click",function(ev){
+          ev.stopPropagation();
+          if(confirm("删除这封还没读过的封存？删除后永远看不到里面的内容。")){
+            var l=load().filter(function(x){return x.id!==e.id;});
+            save(l); openVault(); updateVaultBtn(); renderList(); toast("已删除");
+          }
+        });
         host.appendChild(row);
       });
     }
@@ -929,7 +995,7 @@
     document.body.classList.toggle("in-sub",inSub);
     $("#fab").style.display=(name==="list" && !state.selMode)?"grid":"none";
     $("#tabbar").style.display=((name==="list"||name==="settings") && !state.selMode)?"flex":"none";
-    if(name==="list"){ setHeader("时间胶囊","写给未来的自己"); }
+    if(name==="list"){ setHeader("时间胶囊",getSub()); }
     if(name==="settings"){ setHeader("设置","数据与外观"); renderSettings(); }
     if(name==="write"){ setHeader("新的一页","封存后到期才能打开"); }
     window.scrollTo(0,0);
@@ -1116,7 +1182,9 @@
       var dl=el("button","btn btn-ghost","删除"); 
       dl.addEventListener("click",function(){
         if(confirm("确定删除这篇吗？不可恢复。")){
-          var l=load().filter(function(x){return x.id!==e.id;}); save(l); showView("list"); renderList();
+          var l=load().filter(function(x){return x.id!==e.id;}); save(l);
+          closeSheet(); showView("list"); renderList(); updateVaultBtn();
+          toast("已删除");
         }
       });
       r3.appendChild(dl);
@@ -1127,7 +1195,9 @@
       var del=el("div","set-row danger","删除这条封存"); del.style.marginTop="18px"; del.style.cursor="pointer";
       del.addEventListener("click",function(){
         if(confirm("删除包含未读内容的封存记录？删除后永远无法再看到。确认？")){
-          var l=load().filter(function(x){return x.id!==e.id;}); save(l); showView("list"); renderList();
+          var l=load().filter(function(x){return x.id!==e.id;}); save(l);
+          closeSheet(); showView("list"); renderList(); updateVaultBtn();
+          toast("已删除这封封存");
         }
       });
       host.appendChild(del);
@@ -1173,6 +1243,25 @@
     if(ap){ ap.value = localStorage.getItem(ACCENT_KEY) || (state.theme==="dark"?p.dark.accent:p.light.accent); }
     var ar=$("#accentReset");
     if(ar){ ar.style.display = localStorage.getItem(ACCENT_KEY) ? "" : "none"; }
+    var sv=$("#subVal"); if(sv) sv.textContent=getSub();
+    var iconHost=$("#iconSw");
+    if(iconHost){
+      iconHost.innerHTML="";
+      var curIcon=localStorage.getItem(ICON_KEY)||"a";
+      ICONS.forEach(function(ic){
+        var b=el("button","sw"+(ic.id===curIcon?" on":""));
+        b.setAttribute("data-i",ic.id);
+        var dot=el("div","dot");
+        dot.style.background="none"; dot.style.boxShadow="none";
+        var im=document.createElement("img"); im.src=ic.prefix+"-192.png"; im.alt=ic.name;
+        dot.appendChild(im);
+        b.appendChild(dot);
+        b.appendChild(el("span",null,ic.name));
+        b.addEventListener("click",function(){ applyIcon(ic.id); renderSettings(); });
+        iconHost.appendChild(b);
+      });
+      var inm=$("#iconName"); if(inm) inm.textContent=iconById(curIcon).name;
+    }
   }
   function exportData(){
     var data={app:"timediary", version:1, exportedAt:new Date().toISOString(), entries:load()};
@@ -1207,6 +1296,8 @@
   $("#accentReset").addEventListener("click",function(){
     localStorage.removeItem(ACCENT_KEY); applyLook(); renderSettings(); toast("已恢复默认主色");
   });
+  $("#hSub").addEventListener("click",function(){ if(state.view==="list") editSubtitle(); });
+  $("#subRow").addEventListener("click",editSubtitle);
   $("#backBtn").addEventListener("click",function(){
     if(state.view==="write"){ persistDraft(); }
     showView("list"); renderList();
@@ -1321,7 +1412,12 @@
   $("#importFile").addEventListener("change",function(){ if(this.files[0]) importData(this.files[0]); this.value=""; });
   $("#clearRow").addEventListener("click",function(){
     if(confirm("清空全部胶囊？此操作不可恢复，建议先导出备份。")&&confirm("真的确定吗？")){
-      localStorage.removeItem(KEY); seedIfEmpty(); renderList(); renderSettings(); toast("已清空");
+      save([]);
+      localStorage.removeItem(DRAFT_KEY);
+      state.writePhotos=[];
+      state.selected={}; state.selOrder=[]; state.current=null;
+      renderList(); renderSettings(); updateVaultBtn();
+      toast("已清空全部内容");
     }
   });
   window.addEventListener("scroll",function(){
@@ -1346,6 +1442,7 @@
   function boot(){
     state.palette=localStorage.getItem(PALETTE_KEY)||"warm";
     applyTheme(localStorage.getItem(THEME_KEY)|| (window.matchMedia&&window.matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light"));
+    applyIcon(localStorage.getItem(ICON_KEY)||"a");
     seedIfEmpty();
     checkClockRollback();
     renderList(); showView("list");
